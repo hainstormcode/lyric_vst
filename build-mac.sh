@@ -73,7 +73,7 @@ if [ ! -x "$NASM" ]; then
 fi
 
 VARIANT=$([ "$LGPL" = 1 ] && echo lgpl || echo gpl)
-FFMPEG_ROOT="$WORK/ffmpeg-$FFMPEG_VERSION-$VARIANT-2" # -2: arm64 x264 assembly with the minimum macOS
+FFMPEG_ROOT="$WORK/ffmpeg-$FFMPEG_VERSION-$VARIANT-3" # -2: arm64 x264 assembly with the minimum macOS; -3: prores_ks (transparent exports)
 UNIVERSAL="$FFMPEG_ROOT/universal"
 HOST_ARCH=$(uname -m)
 
