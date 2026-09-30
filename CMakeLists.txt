@@ -8,6 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(LYRICVST_COPY_PLUGIN_AFTER_BUILD "Copy the built plugin into the user's plug-in folders" ON)
 option(LYRICVST_BUILD_TESTS "Build LyricVST integration smoke tests" OFF)
 option(LYRICVST_BUILD_AUDIOLAB "Also build audioLAB, the audio visualizer edition" ON)
+option(LYRICVST_BUILD_HOST_PLUGINS "Build the After Effects and DaVinci Resolve (OpenFX) plug-ins (Host/)" OFF)
 
 # JUCE Setup
 include(FetchContent)
@@ -269,6 +270,10 @@ if(LYRICVST_BUILD_AUDIOLAB)
     )
     lyricvst_setup_plugin(AudioLab)
     target_compile_definitions(AudioLab PUBLIC LYRICVST_AUDIOLAB=1)
+endif()
+
+if(LYRICVST_BUILD_HOST_PLUGINS)
+    add_subdirectory(Host)
 endif()
 
 if(LYRICVST_BUILD_TESTS)

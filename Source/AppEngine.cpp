@@ -296,7 +296,7 @@ void AppEngine::runExport(std::unique_ptr<juce::AudioFormatReader> reader)
     const double rate = reader->sampleRate;
     for (juce::int64 position = 0; position < total && !stopExport.load(); position += exportBlockSize)
     {
-        const int count = (int)juce::jmin<juce::int64>(exportBlockSize, total - position);
+        const int count = (int)std::min<juce::int64>(exportBlockSize, total - position);
         block.setSize(2, count, false, false, true);
         reader->read(&block, 0, count, position, true, true); // Mono songs fill both channels.
         playheadSeconds.store((double)position / rate);
