@@ -1,4 +1,5 @@
 #include "HostSession.h"
+#include "../../Source/AlphaMatte.h"
 #include "../../Source/AppEngine.h"
 #include "../../Source/AppProject.h"
 #include "../../Source/Edition.h"
@@ -22,13 +23,7 @@ const std::vector<VisualPreset>& factoryPresets()
     return presets;
 }
 
-float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
-float smooth(float e0, float e1, float x)
-{
-    if (e1 <= e0) return x >= e1 ? 1.0f : 0.0f;
-    const float t = clamp01((x - e0) / (e1 - e0));
-    return t * t * (3.0f - 2.0f * t);
-}
+using AlphaMatte::clamp01;
 }
 
 void ensureRuntime()
@@ -383,27 +378,14 @@ bool Session::render(const LvhRender& r)
         cr = p->getRed() / 255.0f; cg = p->getGreen() / 255.0f; cb = p->getBlue() / 255.0f;
     };
 
-    float bgR = 0, bgG = 0, bgB = 0;
-    if (r.matte == LVH_MATTE_KEY)
-    {
-        // The background is what the four corners show.
-        const int patch = juce::jmax(1, juce::jmin(8, juce::jmin(r.width, r.height) / 4));
-        int count = 0;
-        for (int corner = 0; corner < 4; ++corner)
-            for (int j = 0; j < patch; ++j)
-                for (int i = 0; i < patch; ++i)
-                {
-                    const int x = (corner & 1) ? r.width - 1 - i : i;
-                    const int y = (corner & 2) ? r.height - 1 - j : j;
-                    float cr, cg, cb; colourAt(x, y, cr, cg, cb);
-                    bgR += cr; bgG += cg; bgB += cb; ++count;
-                }
-        bgR /= (float)count; bgG /= (float)count; bgB /= (float)count;
-    }
-
-    const float threshold = clamp01(r.matteThreshold);
-    const float softness = clamp01(r.matteSoftness);
-    const float gain = juce::jmax(0.0f, r.matteGain);
+    AlphaMatte::Settings matte;
+    matte.mode = r.matte == LVH_MATTE_LIGHT ? AlphaMatte::Mode::light
+               : r.matte == LVH_MATTE_KEY ? AlphaMatte::Mode::key : AlphaMatte::Mode::opaque;
+    matte.threshold = r.matteThreshold;
+    matte.softness = r.matteSoftness;
+    matte.gain = r.matteGain;
+    AlphaMatte::Background background;
+    if (matte.mode == AlphaMatte::Mode::key) background = AlphaMatte::estimateBackground(r.width, r.height, colourAt);
 
     for (int y = 0; y < r.height; ++y)
     {
@@ -411,20 +393,8 @@ bool Session::render(const LvhRender& r)
         for (int x = 0; x < r.width; ++x)
         {
             float cr, cg, cb; colourAt(x, y, cr, cg, cb);
-            float alpha = 1.0f, pr = cr, pg = cg, pb = cb; // Premultiplied result.
-            if (r.matte == LVH_MATTE_LIGHT)
-            {
-                const float peak = juce::jmax(cr, cg, cb);
-                alpha = clamp01((peak - threshold) / juce::jmax(1.0e-4f, 1.0f - threshold) * gain);
-                const float scale = peak > 1.0e-5f ? alpha / peak : 0.0f;
-                pr = cr * scale; pg = cg * scale; pb = cb * scale;
-            }
-            else if (r.matte == LVH_MATTE_KEY)
-            {
-                const float distance = juce::jmax(std::abs(cr - bgR), std::abs(cg - bgG), std::abs(cb - bgB));
-                alpha = clamp01(smooth(threshold, threshold + softness + 1.0e-4f, distance) * gain);
-                pr = cr * alpha; pg = cg * alpha; pb = cb * alpha;
-            }
+            const auto pixel = AlphaMatte::apply(matte, background, cr, cg, cb);
+            const float pr = pixel.r, pg = pixel.g, pb = pixel.b, alpha = pixel.a;
 
             switch (r.layout)
             {

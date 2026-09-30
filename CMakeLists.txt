@@ -299,6 +299,12 @@ if(LYRICVST_BUILD_TESTS)
     )
     target_compile_features(LyricVSTExporterSmoke PRIVATE cxx_std_20)
 
+    add_executable(LyricVSTAlphaExportSmoke Tests/AlphaExportSmoke.cpp)
+    target_include_directories(LyricVSTAlphaExportSmoke PRIVATE ${FFMPEG_ALL_INCLUDE_DIRS})
+    target_link_libraries(LyricVSTAlphaExportSmoke PRIVATE LyricVST
+        juce::juce_audio_processors juce::juce_audio_utils juce::juce_gui_extra ${FFMPEG_LIBS})
+    target_compile_features(LyricVSTAlphaExportSmoke PRIVATE cxx_std_20)
+
     add_executable(LyricVSTEditorSnapshot Tests/EditorSnapshot.cpp)
     target_include_directories(LyricVSTEditorSnapshot PRIVATE
         ${AVCODEC_INCLUDE_DIRS}
@@ -424,6 +430,8 @@ if(LYRICVST_BUILD_TESTS)
     set_tests_properties(LyricVSTHostUndoChecks PROPERTIES TIMEOUT 40)
     add_test(NAME LyricVSTAudioAnalyzerChecks COMMAND LyricVSTAudioAnalyzerChecks)
     add_test(NAME LyricVSTExporterSmoke COMMAND LyricVSTExporterSmoke)
+    add_test(NAME LyricVSTAlphaExportSmoke COMMAND LyricVSTAlphaExportSmoke)
+    set_tests_properties(LyricVSTAlphaExportSmoke PROPERTIES TIMEOUT 60)
     add_test(NAME LyricVSTInkExportSmoke COMMAND LyricVSTExporterSmoke --ink)
     add_test(NAME LyricVSTPaperExportSmoke COMMAND LyricVSTExporterSmoke --paper)
     add_test(NAME LyricVSTDarkPaperExportSmoke COMMAND LyricVSTExporterSmoke --paper-dark)

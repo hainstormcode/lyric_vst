@@ -329,14 +329,14 @@ bool VideoExporter::beginLiveExport(const AudioChunk& firstChunk,
     }
 
     const auto stem = finalFile.getFileNameWithoutExtension() + "_lyricvst_tmp";
-    tempVideo = parent.getNonexistentChildFile(stem, ".mp4", false);
+    tempVideo = parent.getNonexistentChildFile(stem, armedSettings.alpha != ExportSettings::Alpha::none ? ".mov" : ".mp4", false);
     tempWav = parent.getNonexistentChildFile(stem, ".wav", false);
 
     ExportSettings encoderSettings = armedSettings;
     encoderSettings.outputPath = tempVideo.getFullPathName();
     if (!openEncoder(encoderSettings) || !writeHeader())
     {
-        fail("Could not start the H.264 video encoder");
+        fail(armedSettings.alpha != ExportSettings::Alpha::none ? "Could not start the ProRes 4444 encoder" : "Could not start the H.264 video encoder");
         closeEncoder();
         return false;
     }
@@ -471,6 +471,12 @@ void configureEncoder(AVCodecContext* context, const juce::String& name)
         av_opt_set(context->priv_data, "preset", "fast", 0);
         av_opt_set(context->priv_data, "tune", "zerolatency", 0);
     }
+    else if (name == "prores_ks")
+    {
+        av_opt_set(context->priv_data, "profile", "4444", 0);
+        av_opt_set(context->priv_data, "vendor", "apl0", 0);
+        av_opt_set(context->priv_data, "alpha_bits", "16", 0);
+    }
     else if (name == "h264_nvenc")
     {
         av_opt_set(context->priv_data, "preset", "p4", 0);
@@ -556,6 +562,10 @@ juce::String VideoExporter::describeEncoder(const juce::String& codecName)
 
 bool VideoExporter::openEncoder(const ExportSettings& settings)
 {
+    // Transparent exports are ProRes 4444 (YUVA 4:4:4:4, 10-bit): H.264 has no alpha.
+    if (settings.alpha != ExportSettings::Alpha::none)
+        return openEncoderWith(avcodec_find_encoder_by_name("prores_ks"), settings);
+
     // The GPU encoder when asked for and present; x264 when it is not, or
     // when it fails to start (a busy GPU, an unsupported size).
     if (settings.hardwareEncoding)
@@ -588,9 +598,11 @@ bool VideoExporter::openEncoderWith(const AVCodec* codec, const ExportSettings& 
     if (codecContext == nullptr)
         return false;
 
-    codecContext->codec_id = AV_CODEC_ID_H264;
+    const bool transparent = settings.alpha != ExportSettings::Alpha::none;
+    encoderPixelFormat = transparent ? AV_PIX_FMT_YUVA444P10LE : AV_PIX_FMT_YUV420P;
+    codecContext->codec_id = codec->id;
     codecContext->codec_type = AVMEDIA_TYPE_VIDEO;
-    codecContext->pix_fmt = AV_PIX_FMT_YUV420P;
+    codecContext->pix_fmt = encoderPixelFormat;
     codecContext->width = settings.width;
     codecContext->height = settings.height;
     codecContext->bit_rate = settings.bitrate;
@@ -614,15 +626,15 @@ bool VideoExporter::openEncoderWith(const AVCodec* codec, const ExportSettings& 
     videoStream->time_base = codecContext->time_base;
 
     swsContext = sws_getContext(settings.width, settings.height, AV_PIX_FMT_BGRA,
-                                settings.width, settings.height, AV_PIX_FMT_YUV420P,
-                                SWS_BILINEAR, nullptr, nullptr, nullptr);
+                                settings.width, settings.height, encoderPixelFormat,
+                                transparent ? SWS_BICUBIC | SWS_ACCURATE_RND : SWS_BILINEAR, nullptr, nullptr, nullptr);
     if (swsContext == nullptr)
         return false;
 
     frame = av_frame_alloc();
     if (frame == nullptr)
         return false;
-    frame->format = AV_PIX_FMT_YUV420P;
+    frame->format = encoderPixelFormat;
     frame->width = settings.width;
     frame->height = settings.height;
     if (av_frame_get_buffer(frame, 0) < 0)
@@ -909,6 +921,30 @@ void VideoExporter::renderFrameToBuffer(uint8_t* buffer, int width, int height,
     for (int y = 0; y < height; ++y)
         std::memcpy(buffer + (size_t)y * (size_t)width * 4,
                     bitmap.getLinePointer(y), (size_t)width * 4);
+
+    if (armedSettings.alpha != ExportSettings::Alpha::none)
+    {
+        // The frame is BGRA, opaque. Make its alpha and store it straight (not
+        // premultiplied), the way ProRes 4444 carries it.
+        AlphaMatte::Settings matte;
+        matte.mode = armedSettings.alpha == ExportSettings::Alpha::key ? AlphaMatte::Mode::key : AlphaMatte::Mode::light;
+        AlphaMatte::Background background;
+        if (matte.mode == AlphaMatte::Mode::key)
+            background = AlphaMatte::estimateBackground(width, height, [&](int x, int y, float& r, float& g, float& b)
+            {
+                const uint8_t* p = buffer + ((size_t)y * (size_t)width + (size_t)x) * 4;
+                b = p[0] / 255.0f; g = p[1] / 255.0f; r = p[2] / 255.0f;
+            });
+        for (size_t i = 0, count = (size_t)width * (size_t)height; i < count; ++i)
+        {
+            uint8_t* p = buffer + i * 4;
+            const auto straight = AlphaMatte::unpremultiply(AlphaMatte::apply(matte, background, p[2] / 255.0f, p[1] / 255.0f, p[0] / 255.0f));
+            p[0] = (uint8_t)std::lround(straight.b * 255.0f);
+            p[1] = (uint8_t)std::lround(straight.g * 255.0f);
+            p[2] = (uint8_t)std::lround(straight.r * 255.0f);
+            p[3] = (uint8_t)std::lround(straight.a * 255.0f);
+        }
+    }
 }
 
 int VideoExporter::activeEventAt(double timelineSeconds)

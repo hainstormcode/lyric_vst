@@ -5,6 +5,7 @@
 #include "LookParams.h"
 #include "LyricRenderContext.h"
 #include "AudioVisual.h"
+#include "AlphaMatte.h"
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -32,6 +33,11 @@ public:
         // Encode on the GPU (NVIDIA NVENC, AMD AMF) when the machine has a
         // supported encoder; otherwise, or if it fails to start, x264 on the CPU.
         bool hardwareEncoding = false;
+        // A transparent background: ProRes 4444 with an alpha channel in a .mov
+        // (the only alpha H.264 containers lack; editors and compositors all
+        // read it). See AlphaMatte.h for the two ways alpha is made.
+        enum class Alpha { none, light, key };
+        Alpha alpha = Alpha::none;
         // Rendered by the lyricVST / audioLAB app from its audio file instead
         // of a DAW bounce: the song's length is known, so progress is real.
         bool fromApp = false;
@@ -142,6 +148,7 @@ private:
     std::deque<AudioChunk> audioQueue;
 
     ExportSettings armedSettings;
+    AVPixelFormat encoderPixelFormat = AV_PIX_FMT_YUV420P;
     std::vector<LyricEvent> armedEvents;
     std::vector<DropMarker> armedDrops;
     LookParams armedInitialParams;

@@ -105,11 +105,12 @@ build_ffmpeg_for() # arch
     echo "Building FFmpeg $FFMPEG_VERSION ($arch, $VARIANT)"
     mkdir -p "$WORK/ffmpeg-$arch"
     tar xJf "$SRC/ffmpeg-$FFMPEG_VERSION.tar.xz" -C "$WORK/ffmpeg-$arch" --strip-components 1
-    # Only what lyricVST uses: H.264 (x264, VideoToolbox) into MP4 / MOV,
+    # Only what lyricVST uses: H.264 (x264, VideoToolbox) into MP4 / MOV, ProRes 4444
+    # (prores_ks: transparent exports),
     # the ffmpeg tool that joins the bounced WAV as AAC, and scaling. Nothing
     # found on this Mac by chance (no autodetect), so no Homebrew libraries.
     local gpl_options=()
-    local encoders="h264_videotoolbox,aac"
+    local encoders="h264_videotoolbox,aac,prores_ks"
     if [ "$LGPL" = 0 ]; then
         gpl_options=(--enable-gpl --enable-libx264)
         encoders="libx264,$encoders"
@@ -127,7 +128,7 @@ build_ffmpeg_for() # arch
                        ${gpl_options[@]+"${gpl_options[@]}"} \
                        --disable-everything \
                        --enable-encoder="$encoders" \
-                       --enable-decoder=h264,aac,pcm_s16le,pcm_f32le \
+                       --enable-decoder=h264,aac,prores,pcm_s16le,pcm_f32le \
                        --enable-parser=h264,aac \
                        --enable-muxer=mp4,mov \
                        --enable-demuxer=mov,wav \

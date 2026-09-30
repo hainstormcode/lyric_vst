@@ -154,6 +154,13 @@ ExportPanel::ExportPanel() : progressBar(progressValue)
     formatBox.setTitle("Video format");
     formatBox.addItem("MP4  -  H.264", 1);
     formatBox.addItem("MOV  -  H.264", 2);
+    // Transparent background: ProRes 4444 carries an alpha channel (H.264 cannot).
+    formatBox.addItem("MOV  -  ProRes 4444, transparent (glow)", 3);
+    formatBox.addItem("MOV  -  ProRes 4444, transparent (keyed)", 4);
+    formatBox.setTooltip("MP4 and MOV H.264 have a solid background. The ProRes 4444 choices export an alpha channel: "
+                         "\"glow\" makes it from brightness (for looks on a dark background: the light lays over your footage), "
+                         "\"keyed\" removes the background colour (paper and material looks). Every video editor and compositor reads ProRes 4444. "
+                         "These files are large, and the bitrate does not apply.");
     formatBox.setSelectedId(1, juce::dontSendNotification);
 
     auto configureEditor = [this](juce::TextEditor& editor)
@@ -298,7 +305,7 @@ ExportPanel::ExportPanel() : progressBar(progressValue)
 
     formatBox.onChange = [this]
     {
-        const auto extension = formatBox.getSelectedId() == 2 ? ".mov" : ".mp4";
+        const auto extension = formatBox.getSelectedId() >= 2 ? ".mov" : ".mp4";
         auto path = outputPath.getText().trim();
         if (path.isEmpty())
         {
@@ -677,7 +684,7 @@ void ExportPanel::armExport()
 
 void ExportPanel::chooseDestination()
 {
-    const auto extension = formatBox.getSelectedId() == 2 ? ".mov" : ".mp4";
+    const auto extension = formatBox.getSelectedId() >= 2 ? ".mov" : ".mp4";
     auto initialPath = outputPath.getText().trim();
     if (initialPath.isEmpty())
         initialPath = createTimestampedOutputPath(extension);
@@ -917,6 +924,9 @@ VideoExporter::ExportSettings ExportPanel::collectSettings() const
     settings.height += settings.height & 1;
     settings.outputPath = getOutputPath();
     settings.hardwareEncoding = hardwareToggle.isVisible() && hardwareToggle.getToggleState();
+    settings.alpha = formatBox.getSelectedId() == 3 ? VideoExporter::ExportSettings::Alpha::light
+                   : formatBox.getSelectedId() == 4 ? VideoExporter::ExportSettings::Alpha::key
+                   : VideoExporter::ExportSettings::Alpha::none;
 
     int cores = (int)std::thread::hardware_concurrency();
     if (cores < 1)
@@ -927,7 +937,7 @@ VideoExporter::ExportSettings ExportPanel::collectSettings() const
 
 juce::String ExportPanel::getOutputPath() const
 {
-    const auto wantedExtension = formatBox.getSelectedId() == 2 ? ".mov" : ".mp4";
+    const auto wantedExtension = formatBox.getSelectedId() >= 2 ? ".mov" : ".mp4";
     auto path = outputPath.getText().trim();
     if (path.isEmpty())
         path = createTimestampedOutputPath(wantedExtension);
