@@ -9,6 +9,7 @@ using namespace Host;
 struct LvhSession
 {
     Session session;
+    bool fresh = true;
     juce::String songPath; // Kept so lvh_project_song can return a stable pointer.
 };
 
@@ -94,6 +95,9 @@ LVH_API long lvh_script_blob_from_file(const char* path, char* blob, long capaci
     if (blob != nullptr && capacity > 0) copyOut(text, blob, (int)capacity);
     return size;
 }
+
+LVH_API int lvh_has_project(LvhSession* s) { return s->session.hasProject() ? 1 : 0; }
+LVH_API int lvh_take_fresh(LvhSession* s) { const bool was = s->fresh; s->fresh = false; return was ? 1 : 0; }
 
 LVH_API const char* lvh_project_song(LvhSession* s)
 {

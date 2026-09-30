@@ -429,3 +429,10 @@ Configure with `LYRICVST_BUILD_TESTS=ON` and `LYRICVST_COPY_PLUGIN_AFTER_BUILD=O
 - `LyricVSTHostUndoChecks` simulates host parameter callbacks and checks saved text vs live typing, single-gesture word split, punctuation/whitespace handling, exact timing restore, redo branches, project/legacy persistence, immediate edit-after-undo, custom font selection, slider gestures, preset callbacks and visible row refresh. It does not require or claim validation in a particular DAW.
 - `LyricVSTPresetBlendChecks` covers continuous host gestures/automation, stable index 77, default slots, interpolation/hue wrap, immutable export snapshots, bank undo/redo, project and legacy restore, deterministic transitions/exact endpoints, identical-look CRT static, additional slot dots, the sixth-slot warning, safety limit, and compact layout. Optional directory argument writes transition review PNGs. The complete CTest suite now has 13 tests (`LyricVSTTemplateChecks` covers templates, preset references, banks, the demo and the tour).
 - Additional snapshot scenarios: `grade`, `prism`, `atmosphere`, `afterhours`, `neon`, `silver`, `golden`, `ink`, `palette`, `paper`, `blend`, `blend-warning`, `blend-entered`. Interaction tests check all eleven narrow inspector layouts and value-unit round trips
+
+
+---
+
+## Host plug-ins (After Effects, DaVinci Resolve)
+
+`Host/` (see `Host/README.md`): lyricVST / audioLAB as After Effects effects and OpenFX plug-ins that render into the host's viewer with an alpha channel. `Host/Core` is a headless session (`HostSession`, C API `HostApi.h`) that reuses the plug-in renderer: look from a factory preset or a loaded project (`LyricVSTAudioProcessor` reads the project once), cues from LRC/SRT/text or the project, audio analysed up front (`AudioAnalyzer` band envelope per 512-sample block; `AudioVisualFeed` re-primed on seeks so frames render in any order), and an alpha matte (light / key / opaque) applied to the opaque render. Enabled with `-DLYRICVST_BUILD_HOST_PLUGINS=ON`; `Host/Tests/HostChecks.cpp` covers it. The After Effects effect is not compiled in CI: it needs Adobe's SDK (`AE_SDK_DIR`).

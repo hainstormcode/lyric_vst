@@ -237,8 +237,11 @@ bool Session::setScript(const juce::String& text, double plainSecondsPerLine, ju
     if (text.startsWith(projectMarker))
         return loadProjectXml(text.substring(projectMarker.length()), error);
     setCues(ScriptParser::parse(text, plainSecondsPerLine));
-    // A plain script keeps the look in use: a project's look stays until a
-    // preset is chosen again.
+    // A plain script is not a project: its look, snapshots and song go.
+    fromProject = false;
+    bank.reset();
+    blendLane.clear();
+    songPath = {};
     return true;
 }
 

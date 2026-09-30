@@ -107,3 +107,65 @@ if(EXISTS ${OFX_DIR}/Support/Library/ofxsImageEffect.cpp)
 else()
     message(WARNING "OpenFX Support library not found in ${OFX_DIR}; the DaVinci Resolve plug-ins are not built.")
 endif()
+
+# --- After Effects -------------------------------------------------------------------------------
+# Needs Adobe's After Effects SDK (a free download from Adobe, not redistributable):
+#   -DAE_SDK_DIR=/path/to/AfterEffectsSDK/Examples     (the folder holding Headers/, Util/, Resources/)
+# Windows: an .aex in build/AE/ ; macOS: a .plugin bundle. Copy it to After Effects'
+# Plug-ins folder (see Host/README.md).
+if(AE_SDK_DIR AND EXISTS ${AE_SDK_DIR}/Headers/AE_Effect.h)
+    set(AE_COMMON_SOURCES
+        AfterEffects/LyricVstAE.cpp
+        AfterEffects/AeAudioBake.cpp
+        ${AE_SDK_DIR}/Util/AEGP_SuiteHandler.cpp
+        ${AE_SDK_DIR}/Util/MissingSuiteError.cpp)
+
+    function(lyricvst_ae_plugin name core display_name match_name)
+        if(WIN32)
+            # The PiPL: preprocessed, turned into a resource by Adobe's PiPLTool.
+            set(pipl_rr ${CMAKE_CURRENT_BINARY_DIR}/${name}_PiPL.rr)
+            set(pipl_rrc ${CMAKE_CURRENT_BINARY_DIR}/${name}_PiPL.rrc)
+            set(pipl_rc ${CMAKE_CURRENT_BINARY_DIR}/${name}_PiPL.rc)
+            add_custom_command(OUTPUT ${pipl_rc}
+                COMMAND cl /nologo /I "${AE_SDK_DIR}/Headers" /EP /DMSWindows /D_WIN64 /DAE_PROC_INTELx64
+                        "/DLVAE_NAME=\"${display_name}\"" "/DLVAE_MATCH_NAME=\"${match_name}\""
+                        ${CMAKE_CURRENT_SOURCE_DIR}/AfterEffects/LyricVstAE_PiPL.r > ${pipl_rr}
+                COMMAND "${AE_SDK_DIR}/Resources/PiPLtool" ${pipl_rr} ${pipl_rrc}
+                COMMAND cl /nologo /D "MSWindows" /EP ${pipl_rrc} > ${pipl_rc}
+                DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/AfterEffects/LyricVstAE_PiPL.r
+                VERBATIM)
+            add_library(${name}AE MODULE ${AE_COMMON_SOURCES} ${pipl_rc})
+            set_target_properties(${name}AE PROPERTIES PREFIX "" SUFFIX ".aex" OUTPUT_NAME ${name}
+                LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/AE RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/AE)
+        elseif(APPLE)
+            add_library(${name}AE MODULE ${AE_COMMON_SOURCES})
+            set_target_properties(${name}AE PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION plugin OUTPUT_NAME ${name}
+                LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/AE
+                MACOSX_BUNDLE_GUI_IDENTIFIER com.hainstorm.${name}.ae)
+            # The PiPL, compiled with Xcode's Rez into the bundle's resources.
+            set(pipl_rsrc ${CMAKE_CURRENT_BINARY_DIR}/${name}_PiPL.rsrc)
+            add_custom_command(TARGET ${name}AE POST_BUILD
+                COMMAND Rez -d __MACH__ -d LVAE_NAME=\\"${display_name}\\" -d LVAE_MATCH_NAME=\\"${match_name}\\"
+                        -I "${AE_SDK_DIR}/Headers" -I "${AE_SDK_DIR}/Headers/SP" -I "${AE_SDK_DIR}/Resources"
+                        -useDF ${CMAKE_CURRENT_SOURCE_DIR}/AfterEffects/LyricVstAE_PiPL.r -o ${pipl_rsrc}
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:${name}AE>/Resources"
+                COMMAND ${CMAKE_COMMAND} -E copy ${pipl_rsrc} "$<TARGET_BUNDLE_CONTENT_DIR:${name}AE>/Resources/${name}.rsrc"
+                VERBATIM)
+        else()
+            message(WARNING "After Effects plug-ins are built on Windows and macOS only.")
+            return()
+        endif()
+        target_include_directories(${name}AE PRIVATE ${AE_SDK_DIR}/Headers ${AE_SDK_DIR}/Headers/SP
+            ${AE_SDK_DIR}/Util ${AE_SDK_DIR}/Resources)
+        target_compile_definitions(${name}AE PRIVATE "LVAE_NAME=\"${display_name}\"" "LVAE_MATCH_NAME=\"${match_name}\"")
+        target_link_libraries(${name}AE PRIVATE ${core} ${FFMPEG_LIBS})
+        target_compile_features(${name}AE PRIVATE cxx_std_20)
+    endfunction()
+
+    lyricvst_ae_plugin(lyricVST LyricVSTHostCore "lyricVST" "HAINSTORM lyricVST")
+    if(LYRICVST_BUILD_AUDIOLAB)
+        lyricvst_ae_plugin(audioLAB AudioLabHostCore "audioLAB" "HAINSTORM audioLAB")
+    endif()
+elseif(AE_SDK_DIR)
+    message(WARNING "AE_SDK_DIR=${AE_SDK_DIR} has no Headers/AE_Effect.h; the After Effects plug-ins are not built.")
+endif()

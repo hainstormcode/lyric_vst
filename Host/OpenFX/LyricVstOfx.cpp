@@ -171,7 +171,7 @@ void LyricVstEffect::sync(double time)
     {
         appliedPreset = presetIndex;
         if (presetIndex > 0) lvh_use_preset(session, presetIndex - 1);
-        else if (file.empty() || !lvh_project_song(session)[0]) lvh_use_preset(session, 0);
+        else if (!lvh_has_project(session)) lvh_use_preset(session, 0);
     }
 
     if (sizeScale != nullptr) lvh_scale_control(session, "text_size", (float)sizeScale->getValueAtTime(time));

@@ -63,6 +63,12 @@ LVH_API int lvh_set_script(LvhSession*, const char* utf8, double plainSecondsPer
 // `capacity` bytes (NUL-terminated) and returns the blob's size without the
 // NUL; returns -1 and fills `error` on failure. Call with capacity 0 to size.
 LVH_API long lvh_script_blob_from_file(const char* path, char* blob, long capacity, char* error, int errorCapacity);
+// 1 when the last script given was a project (its look and snapshots in use
+// until a preset is chosen).
+LVH_API int lvh_has_project(LvhSession*);
+// 1 the first time it is asked of a session from lvh_cache_acquire that has not
+// been configured yet (then 0): tells a plug-in to give it its script and song.
+LVH_API int lvh_take_fresh(LvhSession*);
 // The song a project was made with ("" when none), after lvh_set_script of a project blob.
 LVH_API const char* lvh_project_song(LvhSession*);
 

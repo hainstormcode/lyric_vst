@@ -56,6 +56,7 @@ public:
     bool setScript(const juce::String& text, double plainSecondsPerLine, juce::String& error);
     static juce::String scriptBlobFromFile(const juce::File& file, juce::String& error);
     juce::String projectSong() const { return songPath; }
+    bool hasProject() const { return fromProject; }
 
     // Audio
     bool setAudioFile(const juce::File& file, juce::String& error);
